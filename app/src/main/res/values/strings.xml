@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Simple TV Launcher</string>
+    <string name="settings">Settings</string>
+    <string name="row_apps">Apps</string>
+    <string name="row_inputs">Inputs</string>
+    <string name="add_app">Add / remove apps</string>
+    <string name="add_input">Add / remove inputs</string>
+    <string name="pick_apps">Apps on the home screen</string>
+    <string name="pick_inputs">Inputs on the home screen</string>
+    <string name="no_inputs">No TV inputs (HDMI, AV …) were found on this device.</string>
+    <string name="remove_input_q">Remove this input from the home screen?</string>
+    <string name="remove">Remove</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="cannot_open">Could not open it</string>
+    <string name="input_failed">This device could not switch to that input</string>
+</resources>

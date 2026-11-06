@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">لانچر ساده تلویزیون</string>
+    <string name="settings">تنظیمات</string>
+    <string name="row_apps">برنامه‌ها</string>
+    <string name="row_inputs">ورودی‌ها</string>
+    <string name="add_app">افزودن / حذف برنامه</string>
+    <string name="add_input">افزودن / حذف ورودی</string>
+    <string name="pick_apps">برنامه‌های صفحه اصلی</string>
+    <string name="pick_inputs">ورودی‌های صفحه اصلی</string>
+    <string name="no_inputs">هیچ ورودی تلویزیونی (HDMI، AV …) روی این دستگاه پیدا نشد.</string>
+    <string name="remove_input_q">این ورودی از صفحه اصلی حذف شود؟</string>
+    <string name="remove">حذف</string>
+    <string name="ok">تأیید</string>
+    <string name="cancel">انصراف</string>
+    <string name="cannot_open">باز نشد</string>
+    <string name="input_failed">این دستگاه نتوانست به این ورودی برود</string>
+</resources>
