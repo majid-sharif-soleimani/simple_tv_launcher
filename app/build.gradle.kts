@@ -11,8 +11,20 @@ android {
         applicationId = "se.majid.tvlauncher"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+
+    // Fixed keystore committed to the repo so every CI build is signed with the
+    // same key. Without it each GitHub Actions run generates a new random debug
+    // key, and Android refuses to install the new APK as an update.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
