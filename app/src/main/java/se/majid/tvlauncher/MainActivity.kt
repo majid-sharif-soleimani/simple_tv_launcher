@@ -45,6 +45,15 @@ class MainActivity : Activity() {
     /** While rows are rebuilt, focus jumps around; don't overwrite the remembered tile. */
     private var suppressSave = false
 
+    /**
+     * Tile sizes in dp, computed from the actual screen height so all three
+     * rows always fit on one screen (TV ~540dp tall, phone ~360dp).
+     * The inputs row is half the height of the other two.
+     */
+    private var tileWidthDp = 200
+    private var tileHeightDp = 102
+    private var inputTileHeightDp = 51
+
     /** URL of the channel currently being moved with left/right, or null. */
     private var movingChannelUrl: String? = null
 
@@ -64,6 +73,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         store = Store(this)
 
+        computeTileSizes()
         rowApps = findViewById(R.id.row_apps)
         rowIptv = findViewById(R.id.row_iptv)
         rowInputs = findViewById(R.id.row_inputs)
@@ -90,14 +100,13 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val moving = movingChannelUrl
         if (moving != null && event.action == KeyEvent.ACTION_DOWN) {
-            // Visual left/right: in RTL the first tile sits on the right.
-            val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            // Rows always run left-to-right (row name sits on the left).
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
-                    moveChannel(moving, if (rtl) +1 else -1); return true
+                    moveChannel(moving, -1); return true
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    moveChannel(moving, if (rtl) -1 else +1); return true
+                    moveChannel(moving, +1); return true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
@@ -113,6 +122,19 @@ class MainActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- rows
+
+    private fun computeTileSizes() {
+        val metrics = resources.displayMetrics
+        val heightDp = metrics.heightPixels / metrics.density
+        // Vertical budget outside the tiles: root padding 28 + top bar 48 +
+        // row gaps 26 + scroll-view vertical padding 16 per row (48).
+        val available = heightDp - 150f
+        // Apps and IPTV tiles share 2/5 each, inputs 1/5; cap for big TVs,
+        // the spacers in the layout centre the rows in the leftover space.
+        tileHeightDp = (available * 2f / 5f).toInt().coerceIn(64, 110)
+        inputTileHeightDp = tileHeightDp / 2
+        tileWidthDp = (tileHeightDp * 1.9f).toInt().coerceIn(140, 210)
+    }
 
     private fun refresh() {
         val target = store.lastSelection
@@ -207,6 +229,10 @@ class MainActivity : Activity() {
         compact: Boolean = false
     ): View {
         val tile = LayoutInflater.from(this).inflate(R.layout.item_tile, parent, false)
+        tile.layoutParams = LinearLayout.LayoutParams(
+            dp(tileWidthDp),
+            dp(if (compact) inputTileHeightDp else tileHeightDp)
+        ).apply { marginEnd = dp(16) }
         val bannerView = tile.findViewById<ImageView>(R.id.banner)
         val content = tile.findViewById<View>(R.id.content)
         if (banner != null) {
@@ -218,18 +244,23 @@ class MainActivity : Activity() {
             iconView.setImageDrawable(icon)
             val labelView = tile.findViewById<TextView>(R.id.label)
             labelView.text = label
+            if (tileHeightDp < 90 && !compact) {
+                // Short screen (phone): smaller icon, one name line.
+                iconView.layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+                labelView.maxLines = 1
+            }
             if (logoUrl.isNotBlank()) {
                 // Channel logos are wide; give them a wider box and one name line.
-                iconView.layoutParams = LinearLayout.LayoutParams(dp(110), dp(44))
+                iconView.layoutParams = LinearLayout.LayoutParams(
+                    dp(minOf(110, tileWidthDp - 24)),
+                    dp((tileHeightDp - 36).coerceIn(26, 44))
+                )
                 labelView.maxLines = 1
                 LogoLoader.load(logoUrl, iconView, key)
             }
             if (compact) {
                 // Inputs row is half the height of the other rows, icon beside the name,
                 // so all three rows fit on one screen.
-                tile.layoutParams = LinearLayout.LayoutParams(dp(200), dp(51)).apply {
-                    marginEnd = dp(16)
-                }
                 val contentLayout = content as LinearLayout
                 contentLayout.orientation = LinearLayout.HORIZONTAL
                 iconView.layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
