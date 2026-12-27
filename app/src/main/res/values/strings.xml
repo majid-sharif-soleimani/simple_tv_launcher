@@ -35,4 +35,8 @@
     <string name="invalid_url">The address must start with http:// or https://</string>
     <string name="channel_exists">This channel is already on the home screen.</string>
     <string name="channel_failed">Could not play %1$s. Try another channel or go back.</string>
+    <string name="add_from_svt">Swedish channels (SVT)</string>
+    <string name="svt_channels">SVT channels (Sweden only)</string>
+    <string name="add_from_sweden">Sweden list (iptv-org)</string>
+    <string name="sweden_channels">Sweden channels</string>
 </resources>

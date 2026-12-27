@@ -35,4 +35,8 @@
     <string name="invalid_url">آدرس باید با http:// یا https:// شروع شود</string>
     <string name="channel_exists">این کانال از قبل روی صفحه اصلی هست.</string>
     <string name="channel_failed">پخش %1$s ممکن نشد. کانال دیگری را امتحان کن یا برگرد.</string>
+    <string name="add_from_svt">کانال‌های سوئدی (SVT)</string>
+    <string name="svt_channels">کانال‌های SVT (فقط از سوئد)</string>
+    <string name="add_from_sweden">فهرست سوئد (iptv-org)</string>
+    <string name="sweden_channels">کانال‌های سوئد</string>
 </resources>

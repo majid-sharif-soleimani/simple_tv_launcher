@@ -19,6 +19,7 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 
 /**
@@ -140,7 +141,15 @@ class PlayerActivity : Activity() {
     // ---------------------------------------------------------------- player
 
     private fun initPlayer() {
-        val exo = ExoPlayer.Builder(this).build()
+        // Prefer normal Swedish audio over SVT's spoken-subtitles rendition.
+        val trackSelector = DefaultTrackSelector(this).apply {
+            setParameters(
+                buildUponParameters()
+                    .setPreferredAudioLanguage("sv")
+                    .setPreferredTextLanguage("sv")
+            )
+        }
+        val exo = ExoPlayer.Builder(this).setTrackSelector(trackSelector).build()
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 spinner.visibility = View.GONE
@@ -182,7 +191,7 @@ class PlayerActivity : Activity() {
             .setUri(channel.url)
             .setMimeType(mimeTypeFor(channel.url))
             .build()
-        val source = DefaultMediaSourceFactory(this, httpFactory).createMediaSource(mediaItem)
+        val source = DefaultMediaSourceFactory(httpFactory).createMediaSource(mediaItem)
         player?.apply {
             setMediaSource(source)
             prepare()

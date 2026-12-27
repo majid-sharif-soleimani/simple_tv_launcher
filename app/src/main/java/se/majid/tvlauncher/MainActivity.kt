@@ -416,6 +416,8 @@ class MainActivity : Activity() {
     private fun addChannelMenu() {
         val items = arrayOf(
             getString(R.string.add_from_iran),
+            getString(R.string.add_from_svt),
+            getString(R.string.add_from_sweden),
             getString(R.string.add_from_playlist),
             getString(R.string.add_manual_channel)
         )
@@ -424,7 +426,9 @@ class MainActivity : Activity() {
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> loadPlaylist(IRAN_PLAYLIST_URL, getString(R.string.iran_channels))
-                    1 -> askPlaylistUrl()
+                    1 -> pickChannels(getString(R.string.svt_channels), SVT_CHANNELS)
+                    2 -> loadPlaylist(SWEDEN_PLAYLIST_URL, getString(R.string.sweden_channels))
+                    3 -> askPlaylistUrl()
                     else -> editChannelDialog(null)
                 }
             }
@@ -757,5 +761,36 @@ class MainActivity : Activity() {
         private const val KEY_ADD_IPTV = "add:iptv"
         private const val KEY_ADD_INPUT = "add:inputs"
         private const val IRAN_PLAYLIST_URL = "https://iptv-org.github.io/iptv/countries/ir.m3u"
+        private const val SWEDEN_PLAYLIST_URL = "https://iptv-org.github.io/iptv/countries/se.m3u"
+
+        /**
+         * SVT's own live streams. The iptv-org Sweden list carries dead
+         * copies of these (401/geo-blocked mirrors), so the official
+         * akamaized addresses are built in. They only play from Sweden.
+         * SVT Barn and SVT24 share one stream (Barn by day, 24 by night).
+         */
+        private val SVT_CHANNELS = listOf(
+            Channel(
+                "SVT1",
+                "https://svt-live-channel.akamaized.net/l3/se/svt1/master-fmp4.m3u8?format=hls&defaultSubLang=1",
+                logo = "https://i.imgur.com/j6KusQX.png", group = "SVT"
+            ),
+            Channel(
+                "SVT2",
+                "https://svt-live-channel.akamaized.net/l5/se/svt2/master-fmp4.m3u8?format=hls&defaultSubLang=1",
+                logo = "https://i.imgur.com/pGWvCxp.png", group = "SVT"
+            ),
+            Channel(
+                "SVT Barn / SVT24",
+                "https://svt-live-channel.akamaized.net/l5/se/svtb/master-fmp4.m3u8?format=hls&defaultSubLang=1",
+                logo = "https://i.imgur.com/uMEwuTH.png", group = "SVT"
+            ),
+            Channel(
+                "Kunskapskanalen",
+                "https://svt-live-channel.akamaized.net/l5/se/svtk/master-fmp4.m3u8?format=hls&defaultSubLang=1",
+                logo = "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/Kunskapskanalen_2017.svg/960px-Kunskapskanalen_2017.svg.png",
+                group = "SVT"
+            )
+        )
     }
 }
