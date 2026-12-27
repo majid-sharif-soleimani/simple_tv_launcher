@@ -15,4 +15,24 @@
     <string name="cancel">انصراف</string>
     <string name="cannot_open">باز نشد</string>
     <string name="input_failed">این دستگاه نتوانست به این ورودی برود</string>
+    <string name="row_iptv">کانال‌های IPTV</string>
+    <string name="add_channel">افزودن کانال</string>
+    <string name="add_from_iran">کانال‌های ایران (iptv-org)</string>
+    <string name="add_from_playlist">پلی‌لیست با آدرس (m3u)…</string>
+    <string name="add_manual_channel">تک‌کانال با آدرس…</string>
+    <string name="iran_channels">کانال‌های ایران</string>
+    <string name="playlist_channels">کانال‌های پلی‌لیست</string>
+    <string name="loading_channels">در حال گرفتن فهرست کانال‌ها…</string>
+    <string name="no_channels">در این فهرست کانالی پیدا نشد.</string>
+    <string name="playlist_failed">فهرست کانال‌ها گرفته نشد. %1$s</string>
+    <string name="search_channels">جستجوی کانال</string>
+    <string name="channel_name">نام کانال</string>
+    <string name="channel_url">آدرس استریم (https://…/stream.m3u8)</string>
+    <string name="edit_channel">ویرایش نام و آدرس</string>
+    <string name="move_channel">جابه‌جایی</string>
+    <string name="move_hint">با چپ و راست جابه‌جا کن، تمام شد OK بزن</string>
+    <string name="remove_channel_q">این کانال از صفحه اصلی حذف شود؟</string>
+    <string name="invalid_url">آدرس باید با http:// یا https:// شروع شود</string>
+    <string name="channel_exists">این کانال از قبل روی صفحه اصلی هست.</string>
+    <string name="channel_failed">پخش %1$s ممکن نشد. کانال دیگری را امتحان کن یا برگرد.</string>
 </resources>

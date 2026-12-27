@@ -3,7 +3,7 @@ package se.majid.tvlauncher
 import android.content.Context
 import org.json.JSONArray
 
-/** Persists the picked apps, picked inputs and the last focused tile. */
+/** Persists the picked apps, IPTV channels, picked inputs and the last focused tile. */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
@@ -14,6 +14,29 @@ class Store(context: Context) {
     var inputs: List<String>
         get() = readList(KEY_INPUTS)
         set(value) = writeList(KEY_INPUTS, value)
+
+    var channels: List<Channel>
+        get() {
+            val raw = prefs.getString(KEY_CHANNELS, null) ?: return emptyList()
+            return try {
+                val arr = JSONArray(raw)
+                List(arr.length()) { Channel.fromJson(arr.getJSONObject(it)) }.filterNotNull()
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+        set(value) {
+            val arr = JSONArray()
+            value.forEach { arr.put(it.toJson()) }
+            prefs.edit().putString(KEY_CHANNELS, arr.toString()).apply()
+        }
+
+    /** Last custom playlist address the user typed, prefilled next time. */
+    var lastPlaylistUrl: String?
+        get() = prefs.getString(KEY_PLAYLIST, null)
+        set(value) {
+            prefs.edit().putString(KEY_PLAYLIST, value).apply()
+        }
 
     var lastSelection: String?
         get() = prefs.getString(KEY_LAST, null)
@@ -40,6 +63,8 @@ class Store(context: Context) {
     private companion object {
         const val KEY_APPS = "apps"
         const val KEY_INPUTS = "inputs"
+        const val KEY_CHANNELS = "channels"
+        const val KEY_PLAYLIST = "last_playlist_url"
         const val KEY_LAST = "last_selection"
     }
 }

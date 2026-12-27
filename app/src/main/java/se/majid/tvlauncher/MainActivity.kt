@@ -11,17 +11,26 @@ import android.media.tv.TvInputManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 
 /**
- * Simple two-row Android TV launcher.
+ * Simple three-row Android TV launcher.
  *  Row 1: user-picked apps (click = open, long-click = system "App info" page)
- *  Row 2: user-picked TV inputs such as HDMI 1 / HDMI 2 (click = switch, long-click = remove)
+ *  Row 2: user-picked IPTV channels (click = play, long-click = move/remove/edit)
+ *  Row 3: user-picked TV inputs such as HDMI 1 / HDMI 2 (click = switch, long-click = remove)
  *  Top bar: clock + button that opens Android Settings.
  * The last focused tile is remembered and focused again when the launcher comes back.
  */
@@ -29,11 +38,18 @@ class MainActivity : Activity() {
 
     private lateinit var store: Store
     private lateinit var rowApps: LinearLayout
+    private lateinit var rowIptv: LinearLayout
     private lateinit var rowInputs: LinearLayout
     private lateinit var btnSettings: View
 
     /** While rows are rebuilt, focus jumps around; don't overwrite the remembered tile. */
     private var suppressSave = false
+
+    /** URL of the channel currently being moved with left/right, or null. */
+    private var movingChannelUrl: String? = null
+
+    /** The OK press that starts/ends move mode must not also click the tile. */
+    private var moveClickGuardUntil = 0L
 
     private val tvInputManager: TvInputManager? by lazy {
         try {
@@ -49,6 +65,7 @@ class MainActivity : Activity() {
         store = Store(this)
 
         rowApps = findViewById(R.id.row_apps)
+        rowIptv = findViewById(R.id.row_iptv)
         rowInputs = findViewById(R.id.row_inputs)
         btnSettings = findViewById(R.id.btn_settings)
 
@@ -67,7 +84,32 @@ class MainActivity : Activity() {
 
     @Deprecated("Launcher must not close on Back")
     override fun onBackPressed() {
-        // Home screen: ignore Back.
+        // Home screen: ignore Back (move mode handles it in dispatchKeyEvent).
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val moving = movingChannelUrl
+        if (moving != null && event.action == KeyEvent.ACTION_DOWN) {
+            // Visual left/right: in RTL the first tile sits on the right.
+            val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    moveChannel(moving, if (rtl) +1 else -1); return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    moveChannel(moving, if (rtl) -1 else +1); return true
+                }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
+                    endMoveChannel(); return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    endMoveChannel()
+                    return super.dispatchKeyEvent(event)
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     // ---------------------------------------------------------------- rows
@@ -76,6 +118,7 @@ class MainActivity : Activity() {
         val target = store.lastSelection
         suppressSave = true
         buildAppsRow()
+        buildIptvRow()
         buildInputsRow()
         rowApps.post {
             focusKey(target)
@@ -102,6 +145,37 @@ class MainActivity : Activity() {
         add.setOnClickListener { pickApps() }
     }
 
+    private fun buildIptvRow() {
+        rowIptv.removeAllViews()
+        for ((index, channel) in store.channels.withIndex()) {
+            val key = "iptv:${channel.url}"
+            val tile = makeTile(
+                rowIptv, key, channel.name,
+                getDrawable(R.drawable.ic_tv), null, logoUrl = channel.logo
+            )
+            if (channel.url == movingChannelUrl) {
+                tile.background = getDrawable(R.drawable.bg_tile_moving)
+            }
+            tile.setOnClickListener {
+                if (System.currentTimeMillis() < moveClickGuardUntil) {
+                    // OK press that started/ended move mode; not a play click.
+                } else if (movingChannelUrl != null) {
+                    endMoveChannel()
+                } else {
+                    store.lastSelection = key
+                    playChannel(index)
+                }
+            }
+            tile.setOnLongClickListener {
+                store.lastSelection = key
+                if (movingChannelUrl == null) channelMenu(channel)
+                true
+            }
+        }
+        val add = makeTile(rowIptv, KEY_ADD_IPTV, getString(R.string.add_channel), getDrawable(R.drawable.ic_add), null)
+        add.setOnClickListener { addChannelMenu() }
+    }
+
     private fun buildInputsRow() {
         rowInputs.removeAllViews()
         val available = availableInputs().associateBy { it.id }
@@ -109,7 +183,7 @@ class MainActivity : Activity() {
             val info = available[id] ?: continue
             val label = inputLabel(info)
             val icon: Drawable? = (try { info.loadIcon(this) } catch (e: Exception) { null }) ?: getDrawable(R.drawable.ic_input)
-            val tile = makeTile(rowInputs, "input:$id", label, icon, null)
+            val tile = makeTile(rowInputs, "input:$id", label, icon, null, compact = true)
             tile.setOnClickListener {
                 store.lastSelection = "input:$id"
                 launchInput(info)
@@ -119,11 +193,19 @@ class MainActivity : Activity() {
                 true
             }
         }
-        val add = makeTile(rowInputs, KEY_ADD_INPUT, getString(R.string.add_input), getDrawable(R.drawable.ic_add), null)
+        val add = makeTile(rowInputs, KEY_ADD_INPUT, getString(R.string.add_input), getDrawable(R.drawable.ic_add), null, compact = true)
         add.setOnClickListener { pickInputs() }
     }
 
-    private fun makeTile(parent: LinearLayout, key: String, label: String, icon: Drawable?, banner: Drawable?): View {
+    private fun makeTile(
+        parent: LinearLayout,
+        key: String,
+        label: String,
+        icon: Drawable?,
+        banner: Drawable?,
+        logoUrl: String = "",
+        compact: Boolean = false
+    ): View {
         val tile = LayoutInflater.from(this).inflate(R.layout.item_tile, parent, false)
         val bannerView = tile.findViewById<ImageView>(R.id.banner)
         val content = tile.findViewById<View>(R.id.content)
@@ -132,8 +214,32 @@ class MainActivity : Activity() {
             bannerView.visibility = View.VISIBLE
             content.visibility = View.GONE
         } else {
-            tile.findViewById<ImageView>(R.id.icon).setImageDrawable(icon)
-            tile.findViewById<TextView>(R.id.label).text = label
+            val iconView = tile.findViewById<ImageView>(R.id.icon)
+            iconView.setImageDrawable(icon)
+            val labelView = tile.findViewById<TextView>(R.id.label)
+            labelView.text = label
+            if (logoUrl.isNotBlank()) {
+                // Channel logos are wide; give them a wider box and one name line.
+                iconView.layoutParams = LinearLayout.LayoutParams(dp(110), dp(44))
+                labelView.maxLines = 1
+                LogoLoader.load(logoUrl, iconView, key)
+            }
+            if (compact) {
+                // Inputs row is half the height of the other rows, icon beside the name,
+                // so all three rows fit on one screen.
+                tile.layoutParams = LinearLayout.LayoutParams(dp(200), dp(51)).apply {
+                    marginEnd = dp(16)
+                }
+                val contentLayout = content as LinearLayout
+                contentLayout.orientation = LinearLayout.HORIZONTAL
+                iconView.layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+                labelView.maxLines = 1
+                labelView.gravity = android.view.Gravity.CENTER_VERTICAL
+                labelView.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(10) }
+            }
         }
         tile.tag = key
         tile.contentDescription = label
@@ -152,6 +258,8 @@ class MainActivity : Activity() {
         val target: View? = key?.let { window.decorView.findViewWithTag<View>(it) }
         (target ?: rowApps.getChildAt(0))?.requestFocus()
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     // ---------------------------------------------------------------- apps
 
@@ -296,6 +404,316 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // ---------------------------------------------------------------- IPTV
+
+    private fun playChannel(index: Int) {
+        safeStart(
+            Intent(this, PlayerActivity::class.java)
+                .putExtra(PlayerActivity.EXTRA_INDEX, index)
+        )
+    }
+
+    private fun addChannelMenu() {
+        val items = arrayOf(
+            getString(R.string.add_from_iran),
+            getString(R.string.add_from_playlist),
+            getString(R.string.add_manual_channel)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.add_channel)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> loadPlaylist(IRAN_PLAYLIST_URL, getString(R.string.iran_channels))
+                    1 -> askPlaylistUrl()
+                    else -> editChannelDialog(null)
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun askPlaylistUrl() {
+        val input = EditText(this).apply {
+            hint = "https://…/playlist.m3u"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+            setText(store.lastPlaylistUrl ?: "https://")
+            setSelection(text.length)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.add_from_playlist)
+            .setView(padded(input))
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val url = input.text.toString().trim()
+                if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
+                    toast(R.string.invalid_url)
+                    return@setPositiveButton
+                }
+                store.lastPlaylistUrl = url
+                loadPlaylist(url, getString(R.string.playlist_channels))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** Downloads a playlist in the background, then opens the channel picker. */
+    private fun loadPlaylist(url: String, title: String) {
+        var cancelled = false
+        val progress = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(R.string.loading_channels)
+            .setNegativeButton(R.string.cancel) { _, _ -> cancelled = true }
+            .setOnCancelListener { cancelled = true }
+            .show()
+        Thread {
+            val result = try {
+                Result.success(M3u.fetch(url))
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                progress.dismiss()
+                if (cancelled) return@runOnUiThread
+                result.onSuccess { channels ->
+                    if (channels.isEmpty()) {
+                        toast(R.string.no_channels)
+                    } else {
+                        pickChannels(title, channels)
+                    }
+                }.onFailure {
+                    AlertDialog.Builder(this)
+                        .setTitle(title)
+                        .setMessage(getString(R.string.playlist_failed, it.message ?: ""))
+                        .setPositiveButton(R.string.ok, null)
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Searchable multi-choice channel list. Channels already on the row are
+     * checked; unchecking removes them. Channels that are not in this
+     * playlist (added manually or from another list) are left untouched.
+     */
+    private fun pickChannels(title: String, source: List<Channel>) {
+        val sourceUrls = source.mapTo(HashSet()) { it.url }
+        val checked = store.channels.mapTo(HashSet()) { it.url }.apply { retainAll(sourceUrls) }
+
+        val search = EditText(this).apply {
+            hint = getString(R.string.search_channels)
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine(true)
+        }
+        val list = ListView(this).apply {
+            choiceMode = ListView.CHOICE_MODE_MULTIPLE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(380)
+            )
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), 0)
+            addView(search)
+            addView(list)
+        }
+
+        var visible: List<Channel> = source
+        fun labelOf(channel: Channel): String =
+            if (channel.group.isNotBlank() && !channel.group.equals("Undefined", true)) {
+                "${channel.name}  ·  ${channel.group}"
+            } else {
+                channel.name
+            }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(container)
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val kept = store.channels.filter { it.url !in sourceUrls || it.url in checked }
+                val keptUrls = kept.mapTo(HashSet()) { it.url }
+                val added = source.filter { it.url in checked && it.url !in keptUrls }
+                store.channels = kept + added
+                store.lastSelection = KEY_ADD_IPTV
+                refresh()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+
+        fun updateTitle() {
+            dialog.setTitle("$title  (${checked.size})")
+        }
+        fun showVisible() {
+            list.adapter = ArrayAdapter(
+                this,
+                android.R.layout.simple_list_item_multiple_choice,
+                visible.map { labelOf(it) }
+            )
+            visible.forEachIndexed { i, channel ->
+                list.setItemChecked(i, channel.url in checked)
+            }
+            updateTitle()
+        }
+        list.setOnItemClickListener { _, _, position, _ ->
+            val channel = visible[position]
+            if (list.isItemChecked(position)) checked.add(channel.url) else checked.remove(channel.url)
+            updateTitle()
+        }
+        search.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val query = s?.toString()?.trim()?.lowercase().orEmpty()
+                visible = if (query.isEmpty()) {
+                    source
+                } else {
+                    source.filter {
+                        it.name.lowercase().contains(query) || it.group.lowercase().contains(query)
+                    }
+                }
+                showVisible()
+            }
+        })
+
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.72).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        showVisible()
+        list.requestFocus()
+    }
+
+    /** Add a single channel by hand, or edit an existing one (null = add). */
+    private fun editChannelDialog(existing: Channel?) {
+        val nameInput = EditText(this).apply {
+            hint = getString(R.string.channel_name)
+            setSingleLine(true)
+            setText(existing?.name ?: "")
+        }
+        val urlInput = EditText(this).apply {
+            hint = getString(R.string.channel_url)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+            setText(existing?.url ?: "")
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), 0)
+            addView(nameInput)
+            addView(urlInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (existing == null) R.string.add_manual_channel else R.string.edit_channel)
+            .setView(container)
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val url = urlInput.text.toString().trim()
+                if (!url.startsWith("http://", true) && !url.startsWith("https://", true) &&
+                    !url.startsWith("rtsp://", true)
+                ) {
+                    toast(R.string.invalid_url)
+                    return@setPositiveButton
+                }
+                val name = nameInput.text.toString().trim().ifBlank { url }
+                val channels = store.channels.toMutableList()
+                if (existing == null) {
+                    if (channels.any { it.url == url }) {
+                        toast(R.string.channel_exists)
+                        return@setPositiveButton
+                    }
+                    channels.add(Channel(name = name, url = url))
+                } else {
+                    val idx = channels.indexOfFirst { it.url == existing.url }
+                    if (idx < 0) return@setPositiveButton
+                    if (url != existing.url && channels.any { it.url == url }) {
+                        toast(R.string.channel_exists)
+                        return@setPositiveButton
+                    }
+                    channels[idx] = existing.copy(name = name, url = url)
+                }
+                store.channels = channels
+                store.lastSelection = "iptv:$url"
+                refresh()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun channelMenu(channel: Channel) {
+        val items = arrayOf(
+            getString(R.string.move_channel),
+            getString(R.string.edit_channel),
+            getString(R.string.remove)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(channel.name)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> startMoveChannel(channel)
+                    1 -> editChannelDialog(channel)
+                    else -> confirmRemoveChannel(channel)
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun confirmRemoveChannel(channel: Channel) {
+        AlertDialog.Builder(this)
+            .setTitle(channel.name)
+            .setMessage(R.string.remove_channel_q)
+            .setPositiveButton(R.string.remove) { _, _ ->
+                store.channels = store.channels.filter { it.url != channel.url }
+                store.lastSelection = KEY_ADD_IPTV
+                refresh()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun startMoveChannel(channel: Channel) {
+        movingChannelUrl = channel.url
+        moveClickGuardUntil = System.currentTimeMillis() + 700
+        store.lastSelection = "iptv:${channel.url}"
+        toast(R.string.move_hint)
+        rebuildIptvRowKeepingFocus(channel.url)
+    }
+
+    private fun moveChannel(url: String, delta: Int) {
+        val channels = store.channels.toMutableList()
+        val from = channels.indexOfFirst { it.url == url }
+        val to = from + delta
+        if (from < 0 || to !in channels.indices) return
+        val item = channels.removeAt(from)
+        channels.add(to, item)
+        store.channels = channels
+        rebuildIptvRowKeepingFocus(url)
+    }
+
+    private fun endMoveChannel() {
+        val url = movingChannelUrl ?: return
+        movingChannelUrl = null
+        moveClickGuardUntil = System.currentTimeMillis() + 700
+        store.lastSelection = "iptv:$url"
+        rebuildIptvRowKeepingFocus(url)
+    }
+
+    private fun rebuildIptvRowKeepingFocus(url: String) {
+        suppressSave = true
+        buildIptvRow()
+        rowIptv.post {
+            focusKey("iptv:$url")
+            suppressSave = false
+        }
+    }
+
+    private fun padded(view: View): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(24), dp(12), dp(24), 0)
+        addView(view)
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /**
@@ -336,6 +754,8 @@ class MainActivity : Activity() {
     companion object {
         private const val KEY_SETTINGS = "settings"
         private const val KEY_ADD_APP = "add:apps"
+        private const val KEY_ADD_IPTV = "add:iptv"
         private const val KEY_ADD_INPUT = "add:inputs"
+        private const val IRAN_PLAYLIST_URL = "https://iptv-org.github.io/iptv/countries/ir.m3u"
     }
 }

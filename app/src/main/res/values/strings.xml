@@ -15,4 +15,24 @@
     <string name="cancel">Cancel</string>
     <string name="cannot_open">Could not open it</string>
     <string name="input_failed">This device could not switch to that input</string>
+    <string name="row_iptv">IPTV</string>
+    <string name="add_channel">Add channel</string>
+    <string name="add_from_iran">Iran channels (iptv-org)</string>
+    <string name="add_from_playlist">Playlist by address (m3u)…</string>
+    <string name="add_manual_channel">Single channel by address…</string>
+    <string name="iran_channels">Iran channels</string>
+    <string name="playlist_channels">Playlist channels</string>
+    <string name="loading_channels">Loading channel list…</string>
+    <string name="no_channels">No channels were found in that list.</string>
+    <string name="playlist_failed">Could not load the channel list. %1$s</string>
+    <string name="search_channels">Search channels</string>
+    <string name="channel_name">Channel name</string>
+    <string name="channel_url">Stream address (https://…/stream.m3u8)</string>
+    <string name="edit_channel">Edit name and address</string>
+    <string name="move_channel">Move</string>
+    <string name="move_hint">Move with left/right, press OK when done</string>
+    <string name="remove_channel_q">Remove this channel from the home screen?</string>
+    <string name="invalid_url">The address must start with http:// or https://</string>
+    <string name="channel_exists">This channel is already on the home screen.</string>
+    <string name="channel_failed">Could not play %1$s. Try another channel or go back.</string>
 </resources>
