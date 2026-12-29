@@ -39,4 +39,5 @@
     <string name="svt_channels">SVT channels (Sweden only)</string>
     <string name="add_from_sweden">Sweden list (iptv-org)</string>
     <string name="sweden_channels">Sweden channels</string>
+    <string name="channel_not_found">Channel %1$d does not exist</string>
 </resources>

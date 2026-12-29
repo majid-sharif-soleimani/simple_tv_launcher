@@ -25,8 +25,11 @@ import androidx.media3.ui.PlayerView
 /**
  * Full-screen IPTV player. Reads the channel row from [Store] and starts at
  * the index passed in the intent, so channel up/down follows the row order.
- * Left/right and Channel +/- switch channels, Back returns to the launcher,
- * OK pauses/resumes.
+ * Up/right and Channel + go to the next channel, down/left and Channel -
+ * to the previous one, wrapping around at both ends. Typing a number on
+ * the remote jumps to that channel in the row (1 = first), waiting briefly
+ * for more digits so 11 can be typed. Back returns to the launcher,
+ * OK pauses/resumes (or confirms a typed number).
  */
 class PlayerActivity : Activity() {
 
@@ -40,6 +43,10 @@ class PlayerActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val hideOverlay = Runnable { overlay.visibility = View.GONE }
+
+    /** Digits typed on the remote, waiting to see if more follow (e.g. 11). */
+    private var digitBuffer = ""
+    private val commitDigits = Runnable { commitDigitEntry() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,6 +110,7 @@ class PlayerActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(hideOverlay)
+        handler.removeCallbacks(commitDigits)
         playerView.player = null
         player?.release()
         player = null
@@ -111,18 +119,22 @@ class PlayerActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
+            digitFor(event.keyCode)?.let { digit ->
+                onDigit(digit); return true
+            }
             when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_CHANNEL_UP,
-                KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> {
                     switchTo(index + 1); return true
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_CHANNEL_DOWN,
-                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
                     switchTo(index - 1); return true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                    togglePause(); return true
+                    if (digitBuffer.isNotEmpty()) commitDigitEntry() else togglePause()
+                    return true
                 }
                 KeyEvent.KEYCODE_MEDIA_PLAY -> {
                     player?.play(); showOverlay(currentName()); return true
@@ -131,7 +143,8 @@ class PlayerActivity : Activity() {
                     player?.pause(); showOverlay(currentName() + "  ⏸", sticky = true); return true
                 }
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
-                    finish(); return true
+                    if (digitBuffer.isNotEmpty()) cancelDigitEntry() else finish()
+                    return true
                 }
             }
         }
@@ -177,7 +190,7 @@ class PlayerActivity : Activity() {
         index = i
         store.lastSelection = "iptv:${channel.url}"
         spinner.visibility = View.VISIBLE
-        showOverlay(channel.name)
+        showOverlay(displayName())
 
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
@@ -201,6 +214,8 @@ class PlayerActivity : Activity() {
 
     private fun switchTo(i: Int) {
         if (channels.isEmpty()) return
+        digitBuffer = ""
+        handler.removeCallbacks(commitDigits)
         play((i % channels.size + channels.size) % channels.size)
     }
 
@@ -216,6 +231,50 @@ class PlayerActivity : Activity() {
     }
 
     private fun currentName(): String = channels.getOrNull(index)?.name ?: ""
+
+    /** "3 · IRIB 3" — the number is the one typed on the remote. */
+    private fun displayName(): String = "${index + 1} · ${currentName()}"
+
+    // ------------------------------------------------------------- digits
+
+    private fun digitFor(keyCode: Int): Int? = when (keyCode) {
+        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> keyCode - KeyEvent.KEYCODE_0
+        in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 ->
+            keyCode - KeyEvent.KEYCODE_NUMPAD_0
+        else -> null
+    }
+
+    private fun onDigit(digit: Int) {
+        if (digitBuffer.length >= 4) return
+        digitBuffer += digit
+        showOverlay(digitBuffer, sticky = true)
+        handler.removeCallbacks(commitDigits)
+        val value = digitBuffer.toInt()
+        // Jump at once when no longer number can still be valid
+        // (e.g. 2 with 15 channels, or 11); otherwise wait for more digits.
+        if (value * 10 > channels.size) {
+            commitDigitEntry()
+        } else {
+            handler.postDelayed(commitDigits, DIGIT_WAIT_MS)
+        }
+    }
+
+    private fun commitDigitEntry() {
+        handler.removeCallbacks(commitDigits)
+        val value = digitBuffer.toIntOrNull()
+        digitBuffer = ""
+        if (value != null && value in 1..channels.size) {
+            switchTo(value - 1)
+        } else if (value != null) {
+            showOverlay(getString(R.string.channel_not_found, value))
+        }
+    }
+
+    private fun cancelDigitEntry() {
+        handler.removeCallbacks(commitDigits)
+        digitBuffer = ""
+        showOverlay(displayName())
+    }
 
     /**
      * Most IPTV streams are HLS, including URLs without a file extension,
@@ -260,5 +319,6 @@ class PlayerActivity : Activity() {
 
     companion object {
         const val EXTRA_INDEX = "index"
+        private const val DIGIT_WAIT_MS = 1_500L
     }
 }

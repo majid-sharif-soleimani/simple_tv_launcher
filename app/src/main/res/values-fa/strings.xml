@@ -39,4 +39,5 @@
     <string name="svt_channels">کانال‌های SVT (فقط از سوئد)</string>
     <string name="add_from_sweden">فهرست سوئد (iptv-org)</string>
     <string name="sweden_channels">کانال‌های سوئد</string>
+    <string name="channel_not_found">کانال %1$d وجود ندارد</string>
 </resources>
